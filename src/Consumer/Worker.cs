@@ -1,18 +1,16 @@
 using Confluent.Kafka;
 using Microsoft.Extensions.Options;
 
-namespace Consumer
-{
+namespace Consumer;
+
     public class Worker : BackgroundService
     {
         private readonly ILogger<Worker> _logger;
-        private readonly IConfiguration _configuration;
         private IConsumer<string, string>? _consumer;
         private readonly KafkaConfigs _kafkaConfigs;
-        public Worker(ILogger<Worker> logger, IConfiguration configuration, IOptions<KafkaConfigs> kafkaConfigs)
+        public Worker(ILogger<Worker> logger, IOptions<KafkaConfigs> kafkaConfigs)
         {
             _logger = logger;
-            _configuration = configuration;
             _kafkaConfigs = kafkaConfigs.Value;
         }
         public override Task StartAsync(CancellationToken cancellationToken)
@@ -66,13 +64,8 @@ namespace Consumer
 
 
                 var cr = _consumer.Consume(stoppingToken);
-
-                if (_logger.IsEnabled(LogLevel.Information))
-                {
-                    _logger.LogInformation("Consumed {Key} from Partition {Partition}@{Offset}", cr.Message.Key, cr.Partition, cr.Offset);
-                }
-
                 await ConsumeMessage(cr.Message, stoppingToken);
+                Log.OrderConsumed(_logger, cr.Message.Key, cr.Partition.Value, cr.Offset.Value);
 
                 _consumer.Commit(cr);
                 await Task.Delay(10, stoppingToken);
@@ -86,5 +79,5 @@ namespace Consumer
 
             _logger.LogInformation("Processed message: {Value}", msg.Value);
         }
-    }
+
 }

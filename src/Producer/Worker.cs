@@ -1,32 +1,26 @@
 using Confluent.Kafka;
+using Microsoft.Extensions.Options;
 
 namespace Producer
 {
     public class Worker : BackgroundService
     {
         private readonly ILogger<Worker> _logger;
-        private readonly IConfiguration _configuration;
+        private readonly KafkaProducerConfigs _kafkaProducerConfigs;
         private IProducer<string, string>? _producer;
-        private string _topic = string.Empty;
-        public Worker(ILogger<Worker> logger, IConfiguration configuration)
+        public Worker(ILogger<Worker> logger, IOptions<KafkaProducerConfigs> kafkaProducerConfigs)
         {
             _logger = logger;
-            _configuration = configuration;
+            _kafkaProducerConfigs = kafkaProducerConfigs.Value;
         }
 
         public override Task StartAsync(CancellationToken cancellationToken)
         {
-            var bootstrapServers = _configuration.GetSection("Kafka:BootstrapServers").Value;
-            _topic = _configuration.GetSection("Kafka:Topic").Value ?? string.Empty;
-            var clientId = _configuration.GetValue<string>("Kafka:ClientId");
-
-            var kafkaConfig = _configuration.GetSection("Kafka");
-
             var producerConfig = new ProducerConfig
             {
                 Acks = Acks.All,
-                BootstrapServers = bootstrapServers,
-                ClientId = clientId
+                BootstrapServers = _kafkaProducerConfigs.BootstrapServers,
+                ClientId = _kafkaProducerConfigs.ClientId
             };
 
             //TODO: Add different handlers
@@ -36,14 +30,11 @@ namespace Producer
         }
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
-            if (_logger.IsEnabled(LogLevel.Information))
-            {
-                _logger.LogInformation("Worker running at: {time}", DateTimeOffset.Now);
-            }
+            _logger.LogInformation("Worker running at: {time}", DateTimeOffset.Now);
 
-            if (_producer == null || _topic == null)
+            if (_producer == null)
             {
-                _logger.LogError("Producer is not initialized OR topic is null");
+                _logger.LogError("Producer is not initialized");
                 return;
             }
 
@@ -57,12 +48,9 @@ namespace Producer
                 };
                 try
                 {
-                    var response = await _producer.ProduceAsync(_topic, message, stoppingToken);
+                    var response = await _producer.ProduceAsync(_kafkaProducerConfigs.Topic, message, stoppingToken);
 
-                    if (_logger.IsEnabled(LogLevel.Information))
-                    {
-                        _logger.LogInformation("Produced {key} to {partition}@{offset}", message.Key, response.Partition, response.Offset);
-                    }
+                    Log.OrderProduced(_logger, message.Key, response.Partition.Value, response.Offset.Value);
                 }
                 catch (ProduceException<string, string> ex)
                 {
