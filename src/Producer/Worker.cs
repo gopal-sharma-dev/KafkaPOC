@@ -20,7 +20,10 @@ namespace Producer
             {
                 Acks = Acks.All,
                 BootstrapServers = _kafkaProducerConfigs.BootstrapServers,
-                ClientId = _kafkaProducerConfigs.ClientId
+                ClientId = _kafkaProducerConfigs.ClientId,
+                EnableIdempotence = true,
+                MessageTimeoutMs = 15000,   // 15 sec total
+                RequestTimeoutMs = 5000    // 5 sec per try
             };
 
             //TODO: Add different handlers
@@ -39,6 +42,7 @@ namespace Producer
             }
 
             var counter = 1;
+            var connectionRetryCount = 0;
             while (!stoppingToken.IsCancellationRequested)
             {
                 var message = new Message<string, string>
@@ -49,12 +53,17 @@ namespace Producer
                 try
                 {
                     var response = await _producer.ProduceAsync(_kafkaProducerConfigs.Topic, message, stoppingToken);
-
+                    connectionRetryCount = 0; // reset on success
                     Log.OrderProduced(_logger, message.Key, response.Partition.Value, response.Offset.Value);
                 }
                 catch (ProduceException<string, string> ex)
                 {
-                    _logger.LogError(ex, ex.Message);
+                    _logger.LogError("Delivery failed: {reason}", ex.Error.Reason);
+                    if (++connectionRetryCount > 3)
+                    {
+                        _logger.LogCritical("Max retry attempts reached. Stopping producer.");
+                        return;
+                    }
                 }
                 counter++;
                 await Task.Delay(10, stoppingToken);

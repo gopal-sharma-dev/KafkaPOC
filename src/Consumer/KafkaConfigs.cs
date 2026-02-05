@@ -13,4 +13,12 @@ public class KafkaConfigs
     public AutoOffsetReset AutoOffsetReset { get; set; } = AutoOffsetReset.Earliest;
     public bool EnableAutoCommit { get; set; } = false;
     public int MaxPollRecords { get; set; } = 50;
+    public int RetryCount { get; set; } = 3;
+    private string? _dlqTopic;
+
+    public string DlqTopic
+    {
+        get => _dlqTopic ?? $"{Topic}-dlq";
+        set => _dlqTopic = value;
+    }
 }
